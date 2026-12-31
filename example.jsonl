@@ -1,0 +1,8 @@
+{"timestamp":"2026-12-26T07:33:50Z","type":"session_meta","payload":{"id":"example-only","source":"cli"}}
+{"timestamp":"2026-12-26T07:33:50Z","type":"turn_context","payload":{"turn_id":"a","model":"example","effort":"medium"}}
+{"timestamp":"2026-12-26T07:34:08Z","type":"token_usage_record","payload":{"turn_id":"a","response_id":"r1","usage":{"input_tokens":378455,"cached_input_tokens":377040}}}
+{"timestamp":"2026-12-26T10:32:35Z","type":"turn_context","payload":{"turn_id":"b","model":"example","effort":"medium"}}
+{"timestamp":"2026-12-26T10:32:36Z","type":"token_usage_record","payload":{"turn_id":"b","response_id":"r2","usage":{"input_tokens":378689,"cached_input_tokens":9344}}}
+{"timestamp":"2026-12-26T10:32:44Z","type":"token_usage_record","payload":{"turn_id":"b","response_id":"r3","usage":{"input_tokens":380956,"cached_input_tokens":378686}}}
+{"timestamp":"2026-12-26T10:32:36Z","type":"event_msg","payload":{"type":"token_count","turn_id":"b","rate_limits":{"limit_id":"codex","primary":{"used_percent":0,"window_minutes":300,"resets_at":1798297200}}}}
+{"timestamp":"2026-12-26T10:32:44Z","type":"event_msg","payload":{"type":"token_count","turn_id":"b","rate_limits":{"limit_id":"codex","primary":{"used_percent":17,"window_minutes":300,"resets_at":1798297200}}}}

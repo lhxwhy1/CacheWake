@@ -1,0 +1,713 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>CacheWake · Codex 续聊缓存诊断</title>
+<style>
+*{box-sizing:border-box}
+:root{
+  --ink:#142949;--muted:#586b86;--paper:#f3f7fc;--line:#dce4f0;
+  --blue:#474bda;--teal:#087965;--warm:#bd4a1e;--mono:"Cascadia Mono",Consolas,monospace;
+  color:var(--ink);background:var(--paper);font:14px/1.55 "Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif
+}
+body,h1,h2,p,figure{margin:0}
+button{font:inherit;color:inherit;background:transparent;border:0;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;padding:0;transition:background .15s,color .15s}
+button:focus-visible,summary:focus-visible{outline:3px solid #8586f5;outline-offset:3px}
+button:disabled{cursor:default;opacity:.55}
+button:not(:disabled):hover{color:var(--blue)}
+[hidden]{display:none!important}
+svg{display:block}
+.icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-linejoin:round;stroke-linecap:round;stroke-width:1.8;flex-shrink:0}
+.wrap{width:min(1152px,92%);margin:auto}
+.flex,.brand,.actions,.badge,.inline{display:flex;align-items:center}
+.flex{justify-content:space-between;gap:16px}
+.brand,.actions{gap:12px}
+.inline{gap:8px}
+header{background:white;border-bottom:1px solid var(--line)}
+header .wrap{min-height:72px}
+.brand{font:700 23px/1.1 "Segoe UI",Arial,sans-serif;letter-spacing:-1px}
+.brand small{font:500 13px/1.4 "Segoe UI","Microsoft YaHei UI",sans-serif;letter-spacing:0;color:var(--muted);border-left:1px solid var(--line);padding-left:14px;margin-left:3px}
+.private{color:var(--teal);font-size:13px;margin-right:12px}
+.btn{background:white;border:1px solid #cbd6e6;border-radius:9px;padding:9px 15px;font-weight:600;min-height:40px}
+.btn:hover:not(:disabled){border-color:var(--blue);background:#f8f9ff}
+.btn.primary{color:white;background:var(--blue);border-color:var(--blue);box-shadow:0 2px 4px #1a287615}
+.btn.primary:hover:not(:disabled){background:#373ab7;color:white}
+.intro{margin:34px 0 22px}
+h1{font-size:30px;line-height:1.3;letter-spacing:-.8px}
+h2{font-size:17px;line-height:1.35}
+.sub{color:var(--muted);font-size:13px}
+.badge{font-size:12px;font-weight:600;line-height:1.5;color:var(--blue);background:#e8eaff;border-radius:6px;padding:3px 9px;white-space:nowrap}
+#summary{margin-top:9px;color:var(--muted)}
+#summary b{color:var(--ink);font-family:var(--mono);font-weight:600}
+#message{background:#fff2e8;color:#90370d;padding:13px 18px;border-radius:9px;margin:0 0 20px}
+.grid{display:grid;grid-template-columns:1.7fr 1fr;gap:18px}
+.panel{background:white;border-radius:16px;border:1px solid var(--line);box-shadow:0 4px 8px #14294904;min-width:0}
+.focus,.bars{padding:24px 26px}
+.focus{overflow:hidden;position:relative}
+.focus .eyebrow{font-weight:600;color:var(--muted);font-size:13px;gap:6px}
+#ref{font:600 14px var(--mono);color:var(--blue)}
+#fresh{font:600 42px/1.2 Bahnschrift,"Segoe UI",sans-serif;letter-spacing:-1.5px;font-variant-numeric:tabular-nums}
+.figure-label{font-size:13px;color:var(--muted);margin-left:9px}
+.flag{padding:4px 9px;display:inline-flex;align-items:center;gap:5px;border-radius:6px;color:var(--teal);background:#e7f6f1;font-size:12px;font-weight:600}
+.flag.cold{background:#fff0e7;color:var(--warm)}
+.flag:before{content:"";display:block;width:6px;height:6px;border-radius:50%;background:currentColor}
+#chart{position:relative;height:172px;margin:8px 0 0}
+#chart svg{position:absolute;width:100%;height:100%;overflow:visible}
+.point{position:absolute;transform:translate(-50%,-50%);font:600 17px var(--mono);letter-spacing:-.6px;color:var(--blue);white-space:nowrap}
+.point.cold{color:var(--warm)}
+.phases{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;color:var(--muted);font-size:13px}
+.phases b{font-weight:600;color:var(--ink)}
+#reading{margin-top:18px;padding-top:14px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+#reading b{color:var(--ink)}
+#control{font-size:13px;color:var(--muted);margin-top:5px}
+#quota{font-size:13px;background:var(--paper);border-radius:8px;padding:10px 12px;margin-top:12px}
+th button{font-weight:600;color:var(--blue);gap:3px;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:4px}
+.bars{display:flex;flex-direction:column}
+.bars .sub{margin-top:7px}
+#groups{display:grid;gap:3px;margin:12px -10px 12px}
+.group{display:grid;grid-template-columns:84px 1fr 51px;gap:14px;text-align:left;font-size:13px;border-radius:8px;padding:12px 10px}
+.group span:last-child{font:600 14px var(--mono);text-align:right}
+.group:not(:disabled):hover,.group[aria-pressed=true]{background:#eef0ff;color:var(--blue)}
+.track{display:block;background:#edf1f8;border-radius:4px;height:9px;overflow:hidden}
+.track i{display:block;height:100%;background:var(--blue);border-radius:inherit}
+.bars .foot{color:var(--muted);font-size:13px;border-top:1px solid var(--line);margin-top:auto;padding-top:14px}
+.bars .foot b{font-family:var(--mono);color:var(--ink)}
+.history{margin-top:18px;overflow:hidden}
+.toolbar{padding:19px 24px}
+.tabs{padding:3px;border-radius:9px;background:var(--paper);gap:1px}
+.tabs button{padding:6px 14px;border-radius:7px;font-size:13px;font-weight:500;color:var(--muted)}
+.tabs button[aria-pressed=true]{background:white;color:var(--blue);box-shadow:0 1px 3px #14294920;font-weight:600}
+#filter{color:var(--blue);font-size:12px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;white-space:nowrap;font-size:13px;text-align:right}
+td,th{border-top:1px solid #e8edf5;padding:13px 14px}
+th{font-weight:500;color:var(--muted);font-size:12px;background:#f8fafe}
+td{font-family:var(--mono);font-size:14px;font-variant-numeric:tabular-nums}
+td:first-child,th:first-child{text-align:left;padding-left:24px}
+td:last-child,th:last-child{padding-right:24px}
+td:nth-child(2),td:last-child{font:13px "Segoe UI","Microsoft YaHei UI",sans-serif}
+td:first-child button{color:var(--blue);font-weight:600}
+td small{font-size:12px;color:var(--muted);font-weight:400;margin-left:3px}
+tr.chosen{background:#f1f2ff;box-shadow:inset 3px 0 var(--blue)}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:#f4f7ff}
+td.drop{font-weight:600;color:var(--warm)}
+#more{margin:14px auto;display:flex;color:var(--blue)}
+#empty{padding:48px 24px;text-align:center;line-height:2}
+details{color:var(--muted);padding:15px 0;font-size:13px}
+summary{cursor:pointer;display:list-item;color:var(--ink)}
+details p{margin-top:10px;overflow-wrap:anywhere}
+footer{padding:18px 0 40px;color:var(--muted);font-size:13px}
+footer .flex{align-items:flex-start}
+footer button{flex-shrink:0;color:var(--blue)}
+dialog{border:none;padding:26px;border-radius:16px;color:var(--ink);width:min(480px,92%);line-height:1.8;box-shadow:0 15px 80px #14294944}
+dialog::backdrop{background:#1429495c}
+dialog p{margin:16px 0}
+code{font:13px/1.8 var(--mono);background:var(--paper);overflow-wrap:anywhere}
+#drop{position:fixed;inset:12px;z-index:3;display:grid;place-items:center;background:#f5f7fffa;border:2px dashed var(--blue);border-radius:20px;font-size:20px;pointer-events:none}
+#progress{padding:24px;text-align:center;color:var(--blue)}
+@media(max-width:940px){
+  .grid{grid-template-columns:1fr}
+  .intro{flex-wrap:wrap}
+  .group{padding-block:8px}
+  .private{margin-right:0}
+}
+@media(max-width:650px){
+  .brand small,.private,.wide{display:none}
+  header .wrap{min-height:62px}
+  .brand{font-size:20px;gap:8px}
+  .brand svg{width:30px}
+  h1{font-size:25px}
+  .intro{margin:22px 0 16px;gap:15px}
+  .intro .actions{gap:8px;width:100%;flex-wrap:wrap}
+  .btn{font-size:13px;padding:9px 11px;gap:6px}
+  .focus,.bars{padding:18px}
+  .focus .flex{gap:6px}
+  .focus .eyebrow{font-size:12px}
+  #fresh{font-size:34px}
+  .figure-label{font-size:12px;margin-left:5px}
+  .point{font-size:14px}
+  #chart{height:152px}
+  .phases{font-size:12px}
+  .toolbar{padding:14px 16px;flex-wrap:wrap;gap:8px}
+  .toolbar h2{font-size:16px}
+  .tabs button{padding:6px 9px;font-size:12px}
+  .grid{gap:14px}
+  .history{margin-top:14px}
+  td,th{padding:12px 9px}
+  td:first-child,th:first-child{padding-left:15px}
+  td:last-child,th:last-child{padding-right:15px}
+  footer .flex{flex-wrap:wrap;gap:6px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M2.5 18V6a2 2 0 0 1 2-2H9l3 3h7a2 2 0 0 1 2 2v1M2.5 18l2-6a2 2 0 0 1 2-1.4H22l-2.2 8a2 2 0 0 1-2 1.4H4.5a2 2 0 0 1-2-2Z"/></symbol>
+  <symbol id="open" viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M4 13v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+  <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.6 2.6 0 1 1 4.1 2.1c-1.1.8-1.6 1.1-1.6 2.4M12 16.6v.1"/></symbol>
+</svg>
+<header>
+  <div class="wrap flex">
+    <div class="brand">
+      <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+        <rect x="0" y="0" width="36" height="36" rx="11" fill="#474bda"/>
+        <path d="M7 11h4l6 15 7-15h5" stroke="white" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"/>
+        <circle cx="17" cy="25" r="4" fill="#ffb388" stroke="#474bda" stroke-width="1.7"/>
+      </svg>
+      CacheWake <small>Codex 日志分析</small>
+    </div>
+    <div class="actions">
+      <span class="inline private"><svg class="icon"><use href="#lock"/></svg>仅在本机处理</span>
+      <button id="help"><svg class="icon"><use href="#info"/></svg>日志在哪里</button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <section class="intro flex">
+    <div>
+      <div class="actions"><h1>续聊缓存与额度诊断</h1><span id="mode" class="badge">模拟数据</span></div>
+      <p id="summary" aria-live="polite">正在读取示例</p>
+    </div>
+    <div class="actions">
+      <button id="export" class="btn" title="导出全部可比记录，不含文件名、路径、时间戳或对话内容"><svg class="icon"><use href="#download"/></svg>导出报告</button>
+      <button id="pickFolder" class="btn"><svg class="icon"><use href="#folder"/></svg>选文件夹</button>
+      <button id="pick" class="btn primary"><svg class="icon"><use href="#open"/></svg>导入日志</button>
+      <input hidden id="files" type="file" accept=".jsonl" multiple>
+      <input hidden id="dir" type="file" webkitdirectory multiple>
+    </div>
+  </section>
+  <div hidden id="message" role="alert"></div>
+  <div hidden id="progress" class="panel" role="status"></div>
+  <div id="workspace" hidden>
+    <div class="grid">
+      <section class="panel focus" aria-label="选中的续聊事件">
+        <div class="flex">
+          <div class="inline eyebrow"><span id="ref"></span><span aria-hidden="true">·</span><span id="pause"></span></div>
+          <span id="result" class="flag"></span>
+        </div>
+        <div style="margin-top:12px"><strong id="fresh"></strong><span class="figure-label">首请求未缓存输入 <span class="wide">tokens</span></span></div>
+        <figure>
+          <div id="chart" role="img"></div>
+          <figcaption class="phases"><span>暂停前</span><b>续聊首请求</b><span>同轮下一次</span></figcaption>
+        </figure>
+        <p id="reading"></p>
+        <p id="control"></p>
+        <p id="quota"></p>
+        <details id="local" hidden>
+          <summary>在原始日志中定位</summary>
+          <p id="location"></p>
+        </details>
+      </section>
+      <section class="panel bars">
+        <h2>间隔多久后容易骤降？</h2>
+        <p class="sub">骤降次数 / 可比次数 · 点击区间筛选记录</p>
+        <div id="groups"></div>
+        <div class="foot" id="insight"></div>
+      </section>
+    </div>
+    <section class="panel history">
+      <div class="flex toolbar">
+        <div class="inline"><h2>续聊记录</h2><span id="amount" class="sub"></span><button id="filter" hidden></button></div>
+        <div class="inline tabs" aria-label="筛选记录">
+          <button id="all" aria-pressed="true">全部</button>
+          <button id="drops" aria-pressed="false">只看骤降</button>
+        </div>
+      </div>
+      <div class="scroll">
+        <table aria-label="续聊记录，选择记录查看上方详情，可按未缓存输入量或额度变化排序">
+          <thead><tr><th>会话 · 续聊时间</th><th>间隔</th><th>暂停前</th><th>首请求</th><th>下一次</th><th><button id="sortFresh" title="按未缓存输入从高到低">未缓存输入 ↓</button></th><th><button id="sortQuota" title="按同轮账户快照变化从高到低">5h 已用变化</button></th><th>判断</th></tr></thead>
+          <tbody id="records"></tbody>
+        </table>
+      </div>
+      <p id="none" hidden style="padding:24px;text-align:center">这个区间没有骤降，切换到「全部」可查看对照记录。</p>
+      <button id="more" hidden>查看更多记录</button>
+    </section>
+  </div>
+  <section class="panel" id="empty" hidden>
+    <h2>没有可比较的续聊记录</h2>
+    <p>请选择包含多轮对话的 rollout-*.jsonl，或导入整个 sessions 文件夹。</p>
+    <p class="sub">展开下方统计说明，查看排除原因。</p>
+  </section>
+  <details id="method">
+    <summary>统计口径与排除记录</summary>
+    <p id="quality"></p>
+    <p>取同一主会话上轮最后一次响应和下轮首次响应，按日志时间差分组。响应间隔含处理时间，不能精确代表空闲时长。系统按记录中的轮次判断，不保证每轮都由人工发起。相邻区间含下限、不含上限。</p>
+    <p>命中率等于已缓存输入除以总输入。前后输入均至少 20,000，规模比在 0.8 至 1.25 之间，模型相同，推理档位无已知变化，期间无已知压缩，前次命中率至少 90%。续聊首次低于 25% 标记为骤降。下一次仅显示同轮同设置的后续响应。缺失值用「—」表示。</p>
+    <p>对于间隔达到 10 分钟的记录，短间隔对照使用同一会话内不足 10 分钟的可比续聊，要求模型、推理档位与压缩分段一致，且首次输入量是所选记录的 0.8 至 1.25 倍。取命中率中位数，对照可以发生在该记录之前或之后。</p>
+    <p>点击表头可按未缓存输入或 5 小时额度已用比例变化排序。仅核对同一轮、同一重置时间的 300 分钟窗口，显示首末有效快照相差的百分点。跨窗、回退或缺少有效快照时不计算。同期活动提示只覆盖导入的主会话。不同事件可能共享同一段额度变化，不能相加。</p>
+    <p>这些阈值用于筛查。未缓存输入还包括新增内容，无法由此确定缓存过期、服务端扣费或可以节省的额度。导出文件包括全部可比事件的相对间隔和用量，分享前请复核。</p>
+  </details>
+</main>
+<footer class="wrap">
+  <div class="flex"><span>可将 .jsonl 文件拖到本页。日志仅在浏览器内分析，刷新即清除。<span class="wide">结果不代表账户扣费。</span></span>
+    <button id="reset" hidden>清除数据并返回示例</button></div>
+</footer>
+<div id="drop" hidden>松开以分析 .jsonl 文件</div>
+<dialog id="guide">
+  <div class="flex"><h2>找到 Codex 会话日志</h2><button id="close" aria-label="关闭" style="font-size:24px">×</button></div>
+  <p>在文件管理器地址栏中粘贴对应路径，按年月日进入子文件夹，选择 <code>rollout-*.jsonl</code>。设置过 <code>CODEX_HOME</code> 时，请打开该目录下的 <code>sessions</code>。</p>
+  <p>Windows<br><code>%USERPROFILE%\.codex\sessions</code></p>
+  <p>macOS / Linux<br><code>~/.codex/sessions</code></p>
+  <p>可一次选择多个文件，或选择 sessions 文件夹。请先解压 .zst 归档。无需选择密钥或配置文件。</p>
+  <p class="sub">加载新日志会替换当前结果。原始文件不会被修改。浏览器的文件选择提示可能使用「上传」字样，本页禁用网络连接。</p>
+  <button class="btn primary" id="guidePick">选择日志文件</button>
+</dialog>
+<script id="core">
+"use strict";
+const buckets = ["不足 10 分", "10–60 分", "1–2 小时", "2–4 小时", "4 小时以上"];
+const groupOf = ms => [10,60,120,240,Infinity].findIndex(end => ms < end*60000);
+const rate = r => r.cached/r.input;
+const pct = r => r ? (100*rate(r)).toFixed(2)+"%" : "—";
+const number = n => n.toLocaleString("en-US");
+function elapsed(ms) {
+  const sec = Math.floor(ms/1000), m = Math.floor(sec/60);
+  if (m < 1) return sec+" 秒";
+  return (m>=60 ? Math.floor(m/60)+" 小时" : "") + (m%60 || m<60 ? " "+m%60+" 分" : "");
+}
+
+function observe(meters,turn,timestamp,limits) {
+  if (!turn || !limits || (limits.limit_id && limits.limit_id!=="codex")) return;
+  const win=[limits.primary,limits.secondary].find(w=>w?.window_minutes===300);
+  if (!win) return;
+  const now=Date.parse(timestamp), used=win.used_percent, end=win.resets_at;
+  const m=meters.get(turn) || {start:now,from:used,reset:end,count:0};
+  if (!Number.isFinite(now) || !Number.isFinite(used) || used<0 || used>100 ||
+      !Number.isSafeInteger(end) || end*1000<=now || end*1000-now>18001000 ||
+      end!==m.reset || now<m.stop || used<m.to) m.invalid=true;
+  m.stop=now;
+  m.to=used;
+  m.count++;
+  meters.set(turn,m);
+}
+function quota(data,r) {
+  if (!r?.meter) return "缺少可比的 5 小时快照，无法核对该轮额度。";
+  const m=r.meter;
+  const overlap=data.traffic.some(t=>t.label!==r.label && t.time>=m.start && t.time<=m.stop);
+  return "本轮 5 小时额度已用 "+m.from+"% → "+m.to+"%（相隔 "+elapsed(m.stop-m.start).trim()+"）。"+
+    (overlap?"同期有其他会话响应。":"")+"账户变化不能归因到单次请求。";
+}
+
+// Keep only metadata needed for comparison and local navigation.
+async function readLog(file) {
+  let id, turn, model, effort, lastTotal, native=false, skip=false;
+  let segment=0, bad=0, repeated=0, lineNo=0, currentTask=false;
+  const requests=[], seen=new Set(), meters=new Map();
+  function parse(line) {
+    lineNo++;
+    if (!line.trim()) return;
+    let row;
+    try { row=JSON.parse(line); }
+    catch { bad++; segment++; return; }
+    const type=row?.type, p=row?.payload;
+    if (type==="compacted") { segment++; return; }
+    if (!p) return;
+    if (type==="session_meta") {
+      if (id && (p.id || p.session_id) && id!==(p.id || p.session_id)) { skip=true; return; }
+      id=p.id || p.session_id || id;
+      skip=!!(p.source?.subagent || p.source==="subagent" || p.parent_thread_id || p.forked_from_id || p.forked_from);
+      return;
+    }
+    const event=type==="event_msg" ? p.type : "";
+    if (event==="task_started" || event==="turn_started") {
+      turn=p.turn_id || "@"+lineNo;
+      currentTask=true;
+    }
+    if (type==="turn_context") {
+      turn=p.turn_id || (currentTask && turn) || "@"+lineNo;
+      model=p.model;
+      effort=p.effort ?? p.reasoning_effort;
+    }
+    if (event==="user_message" && !currentTask && (!turn || String(turn).startsWith("user@"))) turn="user@"+lineNo;
+    if (event==="task_complete" || event==="turn_aborted") currentTask=false;
+    if (event==="context_compacted") segment++;
+
+    if (event==="token_count") observe(meters,p.turn_id || turn,row.timestamp,p.rate_limits);
+    let usage, key;
+    if (type==="token_usage_record") {
+      if (!native) {
+        // Prefer per-response records to snapshots in mixed-format files.
+        native=true;
+        requests.length=0;
+        seen.clear();
+        repeated=0;
+      }
+      usage=p.usage;
+      key=p.response_id;
+    } else if (event==="token_count" && !native && p.info?.last_token_usage) {
+      usage=p.info.last_token_usage;
+      const total=p.info.total_token_usage;
+      const n=total?.total_tokens ?? total?.input_tokens;
+      if (n!=null && n===lastTotal) { repeated++; return; }
+      if (n!=null && n<lastTotal) segment++;
+      lastTotal=n;
+    } else return;
+
+    const time=Date.parse(row.timestamp);
+    const input=usage?.input_tokens, cached=usage?.cached_input_tokens;
+    if (!Number.isFinite(time) || !Number.isSafeInteger(input) || input<1 ||
+        !Number.isSafeInteger(cached) || cached<0 || cached>input) {
+      bad++; segment++; return;
+    }
+    const t=p.turn_id || turn;
+    const identity=key || [time,t,input,cached,usage.output_tokens].join("/");
+    if (seen.has(identity)) { repeated++; return; }
+    seen.add(identity);
+    if (id && p.thread_id && id!==p.thread_id) { bad++; segment++; return; }
+    id ||= p.thread_id || p.session_id;
+    requests.push({time,turn:t,model:p.model || model,effort:p.effort ?? effort,
+                   input,cached,segment,line:lineNo});
+  }
+  const reader=file.stream().pipeThrough(new TextDecoderStream()).getReader();
+  let rest="";
+  while (!skip) {
+    const {done,value}=await reader.read();
+    if (done) { if (rest) parse(rest); break; }
+    const lines=(rest+value).split("\n");
+    rest=lines.pop();
+    for (const line of lines) { parse(line); if (skip) break; }
+  }
+  if (skip) await reader.cancel();
+  return {id,requests,meters,skip,bad,repeated,name:file.name};
+}
+
+function compare(logs) {
+  const rows=[], traffic=[], excluded={boundary:0,context:0,baseline:0,settings:0};
+  let total=0, duplicates=0, bad=0, ignored=0;
+  const sessions=new Map();
+  for (const log of logs) {
+    bad+=log.bad;
+    if (log.skip || !log.requests.length) { ignored++; continue; }
+    const key=log.id || log;
+    if (sessions.has(key)) {
+      ignored++;
+      if (sessions.get(key).requests.length>=log.requests.length) continue;
+    }
+    sessions.set(key,log);
+  }
+  let count=0;
+  for (const {requests:list,meters,name,repeated} of sessions.values()) {
+    const label="S"+String(++count).padStart(2,"0");
+    for (const item of list) traffic.push({label,time:item.time});
+    total+=list.length;
+    duplicates+=repeated;
+    for (let i=1;i<list.length;i++) {
+      const before=list[i-1], first=list[i], next=list[i+1];
+      if (before.turn && first.turn===before.turn) continue;
+      const gap=first.time-before.time;
+      if (!first.turn || !before.turn || gap<0) { excluded.boundary++; continue; }
+      if (before.segment!==first.segment || first.input/before.input<0.8 || first.input/before.input>1.25) {
+        excluded.context++; continue;
+      }
+      if (!first.model || before.model!==first.model || before.effort!==first.effort) {
+        excluded.settings++; continue;
+      }
+      if (before.input<20000 || first.input<20000 || rate(before)<0.90) {
+        excluded.baseline++; continue;
+      }
+      const same=next && next.turn===first.turn && next.model===first.model &&
+        next.effort===first.effort && next.segment===first.segment && next.time>=first.time;
+      const m=meters.get(first.turn);
+      const meter=m && !m.invalid && m.count>=2 && m.stop>m.start && m.start>=before.time ?
+        {...m,change:Math.round((m.to-m.from)*100)/100} : null;
+      rows.push({label,name,before,first,after:same ? next : null,gap,group:groupOf(gap),meter,
+                 cold:rate(first)<0.25,fresh:first.input-first.cached});
+    }
+  }
+  rows.sort((a,b)=>b.fresh-a.fresh || b.first.time-a.first.time);
+  return {rows,traffic,excluded,count,total,duplicates,bad,ignored,example:sessions.has("example-only")};
+}
+
+function stats(rows) {
+  return buckets.map((label,i)=>{
+    const set=rows.filter(r=>r.group===i);
+    return {label,n:set.length,cold:set.filter(r=>r.cold).length};
+  });
+}
+function control(rows,r) {
+  if (!r || r.group===0) return "";
+  const f=r.first;
+  const rates=rows.filter(x=>x.group===0 && x.label===r.label && x.first.model===f.model &&
+    x.first.effort===f.effort && x.first.segment===f.segment &&
+    x.first.input>=f.input*.8 && x.first.input<=f.input*1.25).map(x=>rate(x.first)).sort((a,b)=>a-b);
+  const n=rates.length;
+  if (!n) return "同一会话中没有输入规模相近的短间隔对照。";
+  const median=(rates[Math.floor((n-1)/2)]+rates[Math.floor(n/2)])/2;
+  return "同会话内有 "+n+" 次相近的短间隔续聊（不足 10 分钟），首请求命中率中位数为 "+(median*100).toFixed(2)+"%。";
+}
+function report(data,demo,selected=data.rows[0]) {
+  const {rows,count,excluded}=data;
+  const parts=[
+    "# CacheWake · Codex 续聊缓存与额度诊断"+(demo?"（模拟数据）":data.example?"（含重建样例）":""),
+    "", count+" 个主会话，"+rows.length+" 组可比记录，"+rows.filter(r=>r.cold).length+" 次骤降。",
+    "比较同一会话相邻轮次的末次和首次响应。两次输入均 ≥ 20,000，规模比为 0.8–1.25，前次命中率 ≥ 90%，续聊首次 < 25% 记为骤降。要求模型一致、已记录的推理档位无变化、期间无已知压缩。间隔按响应时间估算。",
+    "未缓存输入也包含新增内容。数据不能证明缓存过期、计费错误或具体额度损失。",
+    "", "## 选中记录",
+    selected ? selected.label+" 间隔 "+Math.floor(selected.gap/1000)+" 秒。命中率依次为 "+pct(selected.before)+" → "+pct(selected.first)+" → "+pct(selected.after)+"。首次未缓存输入 "+selected.fresh+" tokens。" : "无可比记录。",
+    control(rows,selected),
+    quota(data,selected),
+    "短间隔对照要求同会话、同模型、相同已记录的推理档位和分段，首次输入量为所选记录的 0.8 至 1.25 倍。仅反映观察到的关联。",
+    "额度变化按同轮相同重置时间的 300 分钟窗口首末快照之差计算，单位为百分点。缺失或跨窗口不计算。可能存在延迟与重叠，不能累加。",
+    "", "## 全部记录", "", "| 响应间隔 | 骤降次数 | 可比次数 |","|---|---:|---:|",
+    ...stats(rows).map(s=>"| "+s.label+" | "+s.cold+" | "+s.n+" |"),
+    "", "| 会话 | 间隔（秒） | 暂停前 | 续聊首次 | 同轮下一次 | 首次输入 | 首次已缓存 | 首次未缓存 | 5h 已用变化 | 骤降 |",
+    "|---|---:|---:|---:|---:|---:|---:|---:|---:|---|"
+  ];
+  for (const r of rows) {
+    parts.push("| "+[r.label,Math.floor(r.gap/1000),pct(r.before),pct(r.first),pct(r.after),
+      r.first.input,r.first.cached,r.fresh,r.meter?.change ?? "—",r.cold?"是":"否"].join(" | ")+" |");
+  }
+  parts.push("", "排除记录（按首个不满足条件的原因）",
+    "- 轮次或时间不明确 "+excluded.boundary,
+    "- 上下文变化、压缩或数据中断 "+excluded.context,
+    "- 模型未知或设置变化 "+excluded.settings,
+    "- 输入量或基线不足 "+excluded.baseline,
+    "", "本次扫描有 "+data.bad+" 条异常记录，"+data.ignored+" 个文件未参与统计。");
+  return parts.join("\n");
+}
+</script>
+<script>
+const $=id=>document.getElementById(id);
+let data,demo,group=-1,onlyCold=false,limit=25,chosen,loading=false,byQuota=false;
+
+function samples() {
+  const gaps=[[180,4,45,98,290,8],[16,80,134,310,7,51],[9,75,150,231,65,412]];
+  const percentages=[[2.47,99,97,92,5,99],[98,95,0,7,96,98],[99,91,80,10,97,4.5]];
+  return gaps.map((times,j)=>{
+    let time=Date.UTC(2026,11,12+j,0), lines=[];
+    const base=[378000,174000,93300][j];
+    function snapshot(turn,used,reset) {
+      lines.push(JSON.stringify({timestamp:new Date(time).toISOString(),type:"event_msg",
+        payload:{type:"token_count",turn_id:"t"+turn,rate_limits:{limit_id:"codex",
+        primary:{window_minutes:300,used_percent:used,resets_at:reset}}}}));
+    }
+    function add(turn,input,cached) {
+      lines.push(JSON.stringify({timestamp:new Date(time).toISOString(),type:"token_usage_record",
+        payload:{turn_id:"t"+turn,model:"demo",thread_id:"demo-"+j,usage:{input_tokens:input,cached_input_tokens:cached}}}));
+    }
+    add(0,base,Math.floor(base*0.996));
+    times.forEach((gap,i)=>{
+      time+=gap*60000;
+      const size=base+i*1100+690;
+      const reset=Math.floor(time/1000)+12600;
+      snapshot(i+1,10+i,reset);
+      add(i+1,size,Math.round(size*percentages[j][i]/100));
+      time+=16000;
+      add(i+1,size+780,Math.floor((size+780)*(0.994-i/1000)));
+      const change=i===1 && j===0 ? 21 : percentages[j][i]<25 ? 14-j-i : 1;
+      snapshot(i+1,10+i+change,reset);
+    });
+    return new File([lines.join("\n")],"demo-"+j+".jsonl");
+  });
+}
+
+function graph(row) {
+  const series=[row.before,row.first,row.after];
+  const graph=$("chart");
+  graph.setAttribute("aria-label","缓存命中率从 "+pct(row.before)+" 到 "+pct(row.first)+
+    (row.after?"，同轮下一次 "+pct(row.after):"，无后续响应"));
+  const y=series.map(r=>r?75-50*rate(r):50);
+  const x=[100,300,500];
+  let path="M100 "+y[0];
+  for(let i=1;i<3;i++){
+    if (series[i]) path+=" C"+(x[i]-110)+" "+y[i-1]+" "+(x[i]-90)+" "+y[i]+" "+x[i]+" "+y[i];
+  }
+  const end=row.after?500:300;
+  graph.innerHTML='<svg viewBox="0 0 600 100" preserveAspectRatio="none" aria-hidden="true">'+
+    '<defs><linearGradient id="wash" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#6268ea" stop-opacity=".19"/><stop offset="1" stop-color="#6268ea" stop-opacity="0"/></linearGradient></defs>'+
+    '<path d="M8 25H592 M8 50H592 M8 75H592 M100 22V87 M300 22V87 M500 22V87" fill="none" stroke="#d3dcef" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>'+
+    '<path d="'+path+" L"+end+' 95 L100 95Z" fill="url(#wash)"/>'+
+    '<path d="'+path+'" fill="none" stroke="#474bda" stroke-width="3" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>';
+  series.forEach((r,i)=>{
+    const warm=i===1 && row.cold;
+    if (r) {
+      const dot=document.createElement("span");
+      dot.className="point";
+      dot.style.cssText="width:14px;height:14px;background:white;border-radius:50%;border:4px solid "+
+        (warm?"var(--warm)":"var(--blue)")+";left:"+x[i]/6+"%;top:"+y[i]+"%;box-shadow:0 0 0 5px "+(warm?"#bd4a1e14":"#474bda13");
+      graph.append(dot);
+    }
+    const label=document.createElement("span");
+    label.className="point"+(warm?" cold":"");
+    label.style.cssText="left:"+x[i]/6+"%;top:"+(r?y[i]+(y[i]>56?15:-15):50)+"%";
+    label.textContent=pct(r);
+    graph.append(label);
+  });
+}
+
+function focusRow(r) {
+  chosen=r;
+  $("ref").textContent=r.label;
+  $("pause").textContent="间隔 "+elapsed(r.gap);
+  $("fresh").textContent=number(r.fresh);
+  $("result").className="flag"+(r.cold?" cold":"");
+  $("result").textContent=r.cold?"命中率骤降":"未见骤降";
+  graph(r);
+  $("reading").innerHTML="首次输入 <b>"+number(r.first.input)+"</b>，其中 <b>"+number(r.first.cached)+"</b> 已缓存。"+
+    (r.cold && r.after && rate(r.after)>=.9?"同轮下一次命中率已恢复至 90% 以上。":
+     !r.after?"没有同轮后续记录，无法判断恢复情况。":r.cold?"下一次命中率仍低于 90%。":"本次续聊未触发骤降阈值。");
+  $("control").textContent=control(data.rows,r);
+  $("quota").textContent=quota(data,r);
+  $("local").hidden=demo;
+  $("location").textContent=r.name+" · 首次响应在第 "+r.first.line+" 行 · "+new Date(r.first.time).toLocaleString();
+}
+
+function drawGroups() {
+  $("groups").replaceChildren();
+  stats(data.rows).forEach(({label,n,cold},i)=>{
+    const b=document.createElement("button");
+    b.className="group";
+    b.disabled=!n;
+    b.setAttribute("aria-pressed",i===group);
+    b.innerHTML="<span>"+label+'</span><span class="track"><i style="width:'+(n?100*cold/n:0)+
+      '%"></i></span><span>'+(n?cold+" / "+n:"—")+"</span>";
+    b.onclick=()=>{group=group===i?-1:i;onlyCold=false;refresh();};
+    $("groups").append(b);
+  });
+  const cold=data.rows.filter(r=>r.cold);
+  const next=cold.filter(r=>r.after);
+  const recovered=next.filter(r=>rate(r.after)>=.9).length;
+  $("insight").innerHTML=next.length?"有后续响应的 <b>"+next.length+"</b> 次骤降里，<b>"+recovered+
+    "</b> 次在同轮下一次请求时恢复到 90% 以上。":
+    cold.length?"暂无同轮后续响应，无法判断命中率是否恢复。":"未观察到骤降。可以导入跨天的长会话扩大样本。";
+}
+function stamp(time) {
+  const d=new Date(time);
+  return [d.getMonth()+1,d.getDate(),d.getHours(),d.getMinutes()].map(n=>String(n).padStart(2,"0")).join(" ").replace(" ","/").replace(/ (\d\d)$/ ,":$1");
+}
+function drawTable() {
+  const filtered=data.rows.filter(r=>(group<0 || r.group===group) && (!onlyCold || r.cold));
+  if (byQuota) filtered.sort((a,b)=>(b.meter?.change ?? -1)-(a.meter?.change ?? -1));
+  $("sortFresh").textContent=byQuota?"未缓存输入":"未缓存输入 ↓";
+  $("sortQuota").textContent=byQuota?"5h 已用变化 ↓":"5h 已用变化";
+  $("all").setAttribute("aria-pressed",!onlyCold);
+  $("drops").setAttribute("aria-pressed",onlyCold);
+  $("amount").textContent=filtered.length+" 条";
+  $("filter").hidden=group<0;
+  $("filter").textContent=group<0?"":buckets[group]+" ×";
+  $("none").hidden=filtered.length!==0;
+  $("drops").disabled=!data.rows.some(r=>r.cold && (group<0 || r.group===group));
+  $("more").hidden=filtered.length<=limit;
+  $("records").replaceChildren();
+  if (filtered.length) focusRow(filtered.includes(chosen)?chosen:filtered[0]);
+  for (const r of filtered.slice(0,limit)) {
+    const tr=document.createElement("tr");
+    if (r===chosen) tr.className="chosen";
+    tr.innerHTML='<td><button type="button">'+r.label+" <small>"+stamp(r.first.time)+"</small></button></td><td>"+elapsed(r.gap)+
+      "</td><td>"+pct(r.before)+'</td><td class="'+(r.cold?"drop":"")+'">'+pct(r.first)+"</td><td>"+pct(r.after)+
+      "</td><td>"+number(r.fresh)+"</td><td>"+(r.meter?"+"+r.meter.change+" 个百分点":"—")+'</td><td><span class="flag '+(r.cold?"cold":"")+'">'+(r.cold?"骤降":"未骤降")+"</span></td>";
+    tr.onclick=()=>{
+      focusRow(r);
+      document.querySelector(".chosen")?.classList.remove("chosen");
+      tr.className="chosen";
+      if ($("chart").getBoundingClientRect().top<0) document.querySelector(".focus").scrollIntoView({block:"start"});
+    };
+    $("records").append(tr);
+  }
+}
+function refresh() {
+  limit=25;
+  drawGroups();
+  drawTable();
+}
+function notice(msg) {
+  $("message").textContent=msg;
+  $("message").hidden=!msg;
+}
+async function loadFiles(files,example=false) {
+  if (loading || !files.length) return;
+  const selected=files.filter(f=>/\.jsonl$/i.test(f.name));
+  if (!selected.length) {
+    notice("没有 .jsonl 文件。请先解压 .zst 归档，或选择 rollout-*.jsonl。下方结果尚未替换。");
+    return;
+  }
+  loading=true;
+  for(const key of ["pick","pickFolder","reset","export","guidePick"]) $(key).disabled=true;
+  $("workspace").hidden=$("empty").hidden=$("method").hidden=true;
+  $("progress").hidden=false;
+  $("summary").textContent="正在本机读取，日志不会上传。";
+  $("mode").textContent="分析中";
+  notice("");
+  const logs=[];
+  let failures=0;
+  for (const [i,file] of selected.entries()) {
+    $("progress").textContent="分析日志 "+(i+1)+" / "+selected.length;
+    try { logs.push(await readLog(file)); } catch { failures++; }
+  }
+  data=compare(logs);
+  demo=example;
+  byQuota=false;
+  group=-1;
+  chosen=null;
+  onlyCold=false;
+  $("location").textContent="";
+  $("records").replaceChildren();
+  $("local").open=false;
+  $("mode").textContent=demo?"模拟数据":data.example?"含重建样例":"本地数据";
+  const c=data.rows.filter(r=>r.cold).length;
+  $("summary").innerHTML="<b>"+data.count+"</b> 个会话　·　<b>"+number(data.rows.length)+"</b> 次可比续聊　·　<b>"+number(c)+"</b> 次骤降";
+  const e=data.excluded;
+  $("quality").textContent="共读取 "+data.total+" 次有效响应，去重 "+data.duplicates+" 条记录。跳过 "+data.ignored+
+    " 个重复、分支、子代理或无有效记录的文件。异常记录 "+data.bad+" 条。按先后顺序排除以下相邻记录对，每对只计一次。轮次或时间不明 "+
+    e.boundary+" 对，上下文变化、压缩或中断 "+e.context+" 对，模型未知或设置变化 "+e.settings+" 对，输入量或基线不足 "+e.baseline+" 对。";
+  const warnings=[];
+  if (files.length>selected.length) warnings.push("已跳过 "+(files.length-selected.length)+" 个非 .jsonl 文件（含压缩归档）");
+  if (failures) warnings.push(failures+" 个文件无法读取");
+  if (data.bad) warnings.push("有 "+data.bad+" 条损坏或无效记录");
+  notice(warnings.length?warnings.join("。")+"。统计仅覆盖成功解析的部分。":"");
+  $("workspace").hidden=!data.rows.length;
+  $("empty").hidden=!!data.rows.length;
+  $("progress").hidden=true;
+  $("method").hidden=false;
+  $("method").open=!data.rows.length;
+  $("reset").hidden=demo;
+  if (data.rows.length) refresh();
+  for(const key of ["pick","pickFolder","reset","guidePick"]) $(key).disabled=false;
+  $("export").disabled=!data.rows.length;
+  loading=false;
+}
+$("pick").onclick=()=>$("files").click();
+$("pickFolder").onclick=()=>$("dir").click();
+$("guidePick").onclick=()=>{$("guide").close();$("files").click();};
+$("help").onclick=()=>$("guide").showModal();
+$("close").onclick=()=>$("guide").close();
+for(const id of ["dir","files"]) $(id).onchange=()=>{
+  const files=Array.from($(id).files);
+  $(id).value="";
+  loadFiles(files);
+};
+$("drops").onclick=()=>{onlyCold=true;refresh();};
+$("all").onclick=()=>{onlyCold=false;refresh();};
+$("filter").onclick=()=>{group=-1;refresh();};
+$("sortFresh").onclick=()=>{byQuota=false;chosen=null;refresh();};
+$("sortQuota").onclick=()=>{byQuota=true;chosen=null;refresh();};
+$("more").onclick=()=>{limit+=25;drawTable();};
+$("reset").onclick=()=>loadFiles(samples(),true);
+$("export").onclick=()=>{
+  const a=document.createElement("a");
+  const url=URL.createObjectURL(new Blob([report(data,demo,chosen)],{type:"text/markdown;charset=utf-8"}));
+  a.href=url;
+  a.download=demo?"CacheWake-demo.md":data.example?"CacheWake-example.md":"CacheWake-report.md";
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),3000);
+};
+window.ondragover=e=>{
+  if (!e.dataTransfer.types.includes("Files")) return;
+  e.preventDefault();
+  if (!loading) $("drop").hidden=false;
+};
+window.ondragleave=e=>{if(!e.relatedTarget) $("drop").hidden=true;};
+window.ondrop=e=>{
+  e.preventDefault();
+  $("drop").hidden=true;
+  loadFiles(Array.from(e.dataTransfer.files));
+};
+loadFiles(samples(),true);
+</script>
+</body>
+</html>
